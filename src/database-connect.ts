@@ -1,8 +1,11 @@
 import { Database } from "bun:sqlite"
+import { DB_PATH } from "./config"
 
-export const db = new Database("focusflow.db", { create: true })
+export const db = new Database(DB_PATH, { create: true })
 
 db.run("PRAGMA foreign_keys = ON")
+// WAL: leituras não esperam as escritas terminarem (melhor com vários usuários)
+db.run("PRAGMA journal_mode = WAL")
 
 db.run(`
     CREATE TABLE IF NOT EXISTS usuarios (
@@ -80,3 +83,6 @@ db.run(`CREATE INDEX IF NOT EXISTS idx_sessoes_usuario_data ON sessoes_pomodoro(
 db.run(`CREATE INDEX IF NOT EXISTS idx_sessoes_tarefa ON sessoes_pomodoro(tarefa_id)`)
 db.run(`CREATE INDEX IF NOT EXISTS idx_tarefas_usuario ON tarefas(usuario_id)`)
 db.run(`CREATE INDEX IF NOT EXISTS idx_tarefas_categoria ON tarefas(categoria_id)`)
+
+// Sessões de login vencidas não servem mais para nada
+db.run(`DELETE FROM sessoes_login WHERE expira_em <= datetime('now')`)

@@ -56,7 +56,27 @@ O banco `focusflow.db` é criado automaticamente na primeira execução.
 bun run seed       # login: demo@focusflow.com / demo123
 ```
 
-Outros comandos: `bun run start` (sem watch), `bun run typecheck` (checagem de tipos), `PORT=4000 bun run dev` (outra porta).
+Outros comandos: `bun test` (testes da API), `bun run typecheck` (checagem de tipos), `PORT=4000 bun run dev` (outra porta).
+
+### Em produção
+
+```bash
+bun run start      # o mesmo que NODE_ENV=production bun src/index.ts
+```
+
+Com `NODE_ENV=production` o servidor muda de comportamento:
+
+- o cookie de sessão ganha a flag `Secure` (só trafega por **HTTPS**; sem HTTPS, o login não funciona);
+- as páginas são empacotadas e minificadas ao iniciar e passam a receber os cabeçalhos CSP e HSTS;
+- erros não mostram stack trace.
+
+| Variável | Para quê |
+|---|---|
+| `PORT` | porta do servidor (padrão `3000`) |
+| `DB_PATH` | caminho do banco SQLite (padrão `focusflow.db`). Na hospedagem, aponte para um **disco persistente**, ex.: `/data/focusflow.db` |
+| `TRUST_PROXY=1` | ligue só se houver um proxy reverso na frente (Nginx, Fly.io, Railway…), para o limite de tentativas usar o IP real de quem acessa |
+
+Antes de publicar, preencha os trechos `[PREENCHER]` de `public/privacidade.html` (responsável, e-mail de contato, hospedagem e prazo dos backups).
 
 ### Extensão de bloqueio (opcional)
 
@@ -134,18 +154,19 @@ As regras também são garantidas pelo próprio banco com `CHECK` (prioridade, m
 
 - **Contagem de tarefas por categoria**: `LEFT JOIN` + `GROUP BY`, incluindo categorias vazias (`src/controllers/categorias.ts`)
 - **Pomodoros por tarefa**: subconsulta correlacionada dentro do `SELECT` (`src/controllers/tarefas.ts`)
-- **Foco por dia na semana**: `GROUP BY date(..., 'localtime')` para agrupar no fuso do usuário, e `WITH RECURSIVE` para gerar os 7 dias e mostrar os dias sem foco como zero (`src/controllers/sessoes.ts`)
+- **Foco por dia na semana**: `GROUP BY date(..., :fuso)` para agrupar no fuso do usuário (o navegador envia o deslocamento), e `WITH RECURSIVE` para gerar os 7 dias e mostrar os dias sem foco como zero (`src/controllers/sessoes.ts`)
 - **Foco por categoria**: dois `JOIN`s encadeados (sessão → tarefa → categoria)
 
 ---
 
 ## 🔌 API
 
-Todas as rotas, exceto cadastro, login e `/status`, exigem login (cookie `ses`). Os corpos são JSON validados com [arktype](https://arktype.io); erros voltam como `{ "erro": "mensagem" }`.
+Todas as rotas, exceto cadastro, login e `/status`, exigem login (cookie `ses`). Os corpos são JSON (`Content-Type: application/json` obrigatório) validados com [arktype](https://arktype.io); erros voltam como `{ "erro": "mensagem" }`.
 
 | Método | Rota | Descrição |
 |---|---|---|
-| `POST` | `/usuarios` | cadastro `{ nome, email, senha }` |
+| `POST` | `/usuarios` | cadastro `{ nome, email, senha }` (senha de 8 a 128 caracteres) |
+| `DELETE` | `/usuarios/me` | exclui a própria conta e todos os dados `{ senha }` |
 | `POST` | `/auth/login` | login `{ email, senha }` → cookie de sessão |
 | `POST` | `/auth/logout` | encerra a sessão |
 | `GET` | `/auth/me` | usuário logado |
@@ -162,7 +183,7 @@ Todas as rotas, exceto cadastro, login e `/status`, exigem login (cookie `ses`).
 | `DELETE` | `/categorias/:id` | exclui (tarefas ficam sem categoria) |
 | `POST` | `/sessoes` | registra um ciclo `{ modo, duracao_seg, tarefa_id? }` |
 | `GET` | `/sessoes` | histórico (`?limite=20`) |
-| `GET` | `/sessoes/estatisticas` | hoje, total, últimos 7 dias, top tarefas e foco por categoria |
+| `GET` | `/sessoes/estatisticas` | hoje, total, últimos 7 dias, top tarefas e foco por categoria. `?tz=-180` agrupa os dias no fuso de quem usa (minutos em relação ao UTC) |
 | `DELETE` | `/sessoes/:id` | exclui uma sessão |
 | `GET` | `/status` | health check |
 
@@ -182,16 +203,21 @@ curl -b cookies.txt -H 'content-type: application/json' \
 
 ```
 ├── src/
-│   ├── index.ts              # Bun.serve: páginas HTML + API (Hono)
+│   ├── index.ts              # Bun.serve: páginas HTML + API
+│   ├── app.ts                # a API (Hono) com os middlewares de segurança
+│   ├── paginas.ts            # em produção: empacota e serve as páginas HTML
+│   ├── config.ts             # variáveis de ambiente (NODE_ENV, PORT, DB_PATH...)
 │   ├── database-connect.ts   # conexão SQLite, tabelas e migração
 │   ├── routes/               # rotas + schemas de validação (arktype)
 │   ├── controllers/          # regras e consultas SQL de cada recurso
 │   └── middleware/
 │       ├── validar.ts        # valida o corpo JSON com um schema
-│       └── auth.ts           # exigirLogin: confere o cookie de sessão
+│       ├── auth.ts           # exigirLogin: confere o cookie de sessão
+│       └── seguranca.ts      # limite de tentativas, bloqueio de outros sites, cabeçalhos
 ├── public/
 │   ├── index.html            # login / cadastro
 │   ├── home.html             # o app
+│   ├── privacidade.html      # política de privacidade (LGPD)
 │   ├── css/                  # main.css importa os demais, na ordem
 │   └── js/                   # ES modules
 │       ├── api.js            # única camada que fala com o servidor
@@ -199,9 +225,11 @@ curl -b cookies.txt -H 'content-type: application/json' \
 │       ├── render.js         # desenha a tela a partir do estado
 │       ├── tasks.js          # eventos de tarefas e categorias
 │       ├── timer.js          # Pomodoro + ponte com a extensão
+│       ├── login.js          # tela de login / cadastro
 │       └── app.js            # ponto de entrada
 ├── extensao-bloqueio/        # extensão Chrome (Manifest V3)
 ├── scripts/seed.ts           # dados de demonstração
+├── tests/api.test.ts         # testes da API (bun test, banco em memória)
 └── docs/                     # imagens do README
 ```
 
@@ -218,14 +246,22 @@ curl -b cookies.txt -H 'content-type: application/json' \
 ## 🔒 Decisões de segurança
 
 - Senhas nunca são guardadas nem devolvidas: só o hash, e nenhuma rota retorna `password_hash`
-- Login responde a mesma mensagem para e-mail inexistente e senha errada (não revela quem tem conta)
-- Cookie de sessão `httpOnly` + `SameSite=Lax`, com expiração de 7 dias
+- Login responde a mesma mensagem, no mesmo tempo, para e-mail inexistente e senha errada (não revela quem tem conta)
+- E-mail normalizado em minúsculas: `Ana@X.com` e `ana@x.com` são a mesma conta
+- Cookie de sessão `httpOnly` + `SameSite=Lax`, com expiração de 7 dias; em produção, também `Secure`
+- **Limite de tentativas** por IP: login (20 a cada 15 min, e 10 por e-mail), cadastro (5 por hora) e um limite geral de 300 requisições por minuto
+- **Proteção contra CSRF** em duas camadas: o corpo precisa ser `application/json` e escritas vindas de outro site (`Sec-Fetch-Site` / `Origin`) são recusadas
+- Corpo da requisição limitado a 16 KB e senha a 128 caracteres (o hash é caro de propósito)
+- **Cabeçalhos de segurança**: `X-Frame-Options: DENY` (contra clickjacking), `nosniff` e, em produção, CSP (só roda script do próprio site) e HSTS
 - Toda consulta filtra pelo usuário logado; acessar um recurso de outra pessoa responde 404
 - Consultas SQL sempre com parâmetros (`:nome`), nunca concatenando o que o usuário digitou
 - Textos do usuário são escapados antes de ir para o HTML
+- O usuário pode excluir a própria conta (pedindo a senha de novo), e tudo dele é apagado em cascata
 
 ## 🚧 Próximos passos
 
+- Recuperação de senha por e-mail (ou login com Google)
+- Exportar os próprios dados (direito de acesso da LGPD)
 - Mostrar no painel o foco por categoria (a API já devolve)
 - Sincronizar a lista de sites bloqueados da extensão com a conta do usuário
 - Editar o título de uma tarefa direto na lista

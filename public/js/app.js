@@ -20,6 +20,8 @@ async function init() {
     location.href = '/';
   });
 
+  initExcluirConta();
+
   // Sempre que o state mudar, a tela é redesenhada
   subscribe(render);
   onError(showError);
@@ -30,3 +32,33 @@ async function init() {
 }
 
 init();
+
+// "Excluir conta": abre o diálogo, pede a senha e, se o servidor confirmar,
+// volta para a tela de login (a conta e todos os dados já foram apagados).
+function initExcluirConta() {
+  const dialogo = qs('#dialogo-excluir');
+  const form = qs('#form-excluir-conta');
+  const erro = qs('#excluir-erro');
+  const botaoExcluir = form.querySelector('button[type="submit"]');
+
+  qs('#btn-excluir-conta').addEventListener('click', () => {
+    form.reset();
+    erro.textContent = '';
+    dialogo.showModal();
+  });
+
+  qs('#btn-cancelar-exclusao').addEventListener('click', () => dialogo.close());
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    erro.textContent = '';
+    botaoExcluir.disabled = true;
+    try {
+      await api.excluirConta(form.senha.value);
+      location.href = '/';
+    } catch (err) {
+      erro.textContent = err.message;
+      botaoExcluir.disabled = false;
+    }
+  });
+}

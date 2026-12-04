@@ -29,6 +29,82 @@
   border-color: var(--danger);
 }
 
+.user-excluir {
+  color: var(--muted-soft);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.user-excluir:hover {
+  color: var(--danger);
+}
+
+/* ---------- Diálogo de excluir conta ---------- */
+
+.dialogo {
+  margin: auto; /* o reset.css zera a margem que o navegador usa para centralizar */
+  width: min(420px, calc(100% - 32px));
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-panel);
+}
+
+.dialogo::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.dialogo-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dialogo-form h2 {
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.dialogo-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.dialogo-erro {
+  min-height: 1.2em;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.dialogo-botoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.ctrl-btn.perigo {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--text-strong);
+}
+
+.dialogo-rodape {
+  font-size: 12px;
+}
+
+.dialogo-rodape a {
+  color: var(--muted);
+}
+
 /* ---------- Categorias (sidebar) ---------- */
 
 .categorias {
@@ -185,4 +261,8 @@
   .badge-ext {
     display: none;
   }
+}
+
+.ctrl-btn.perigo:hover {
+  filter: brightness(1.15);
 }

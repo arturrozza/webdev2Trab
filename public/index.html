@@ -27,79 +27,19 @@
     </form>
 
     <form id="form-cadastro" hidden>
-      <input required minlength="2" type="text" name="nome" placeholder="nome" autocomplete="name">
+      <input required minlength="2" maxlength="80" type="text" name="nome" placeholder="nome" autocomplete="name">
       <input required type="email" name="email" placeholder="email" autocomplete="email">
-      <input required minlength="6" type="password" name="senha" placeholder="senha (mín. 6)" autocomplete="new-password">
-      <input required minlength="6" type="password" name="confirmar" placeholder="confirmar senha" autocomplete="new-password">
+      <input required minlength="8" maxlength="128" type="password" name="senha" placeholder="senha (mín. 8)" autocomplete="new-password">
+      <input required minlength="8" maxlength="128" type="password" name="confirmar" placeholder="confirmar senha" autocomplete="new-password">
+      <p class="aviso-termos">Ao criar a conta, você concorda com a <a href="/privacidade">política de privacidade</a>.</p>
       <button class="botao">Criar conta</button>
     </form>
 
     <p class="mensagem" id="mensagem" role="status"></p>
+
+    <p class="rodape"><a href="/privacidade">Política de privacidade</a></p>
   </main>
 
-  <script>
-    const formLogin = document.querySelector("#form-login")
-    const formCadastro = document.querySelector("#form-cadastro")
-    const mensagem = document.querySelector("#mensagem")
-
-    function mostrar(texto, tipo = "erro") {
-      mensagem.textContent = texto
-      mensagem.className = `mensagem ${tipo}`
-    }
-
-    function trocarAba(aba) {
-      document.querySelectorAll("[data-aba]").forEach((b) =>
-        b.setAttribute("aria-selected", String(b.dataset.aba === aba)))
-      formLogin.hidden = aba !== "login"
-      formCadastro.hidden = aba !== "cadastro"
-      mostrar("")
-    }
-
-    document.querySelectorAll("[data-aba]").forEach((b) =>
-      b.addEventListener("click", () => trocarAba(b.dataset.aba)))
-
-    async function enviar(url, dados) {
-      const resposta = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(dados),
-      })
-      const corpo = await resposta.json().catch(() => ({}))
-      return { ok: resposta.ok, corpo }
-    }
-
-    // Se já estiver logado, vai direto pra home
-    fetch("/auth/me").then((r) => { if (r.ok) location.href = "/home" })
-
-    formLogin.addEventListener("submit", async (e) => {
-      e.preventDefault()
-      const { ok, corpo } = await enviar("/auth/login", {
-        email: formLogin.email.value,
-        senha: formLogin.senha.value,
-      })
-      if (ok) return (location.href = "/home")
-      mostrar(corpo.erro ?? "erro ao entrar")
-    })
-
-    formCadastro.addEventListener("submit", async (e) => {
-      e.preventDefault()
-      if (formCadastro.senha.value !== formCadastro.confirmar.value)
-        return mostrar("as senhas não conferem")
-
-      const email = formCadastro.email.value
-      const { ok, corpo } = await enviar("/usuarios", {
-        nome: formCadastro.nome.value,
-        email,
-        senha: formCadastro.senha.value,
-      })
-      if (!ok) return mostrar(corpo.erro ?? "erro ao cadastrar")
-
-      formCadastro.reset()
-      trocarAba("login")
-      formLogin.email.value = email
-      formLogin.senha.focus()
-      mostrar("conta criada! agora é só entrar.", "ok")
-    })
-  </script>
+  <script type="module" src="./js/login.js"></script>
 </body>
 </html>

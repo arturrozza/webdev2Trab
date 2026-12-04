@@ -22,6 +22,18 @@ chrome.runtime.onInstalled.addListener(() => {
   loadState();
 });
 
+// Navegador acabou de abrir: nenhuma aba do FocusFlow está com o timer
+// rodando ainda, então não faz sentido continuar bloqueando o que ficou
+// salvo de antes (ex.: o navegador fechou no meio de um ciclo de foco).
+chrome.runtime.onStartup.addListener(async () => {
+  await loadState();
+  if (extState.isRunning) {
+    extState.isRunning = false;
+    await persistState();
+    updateBlockingRules();
+  }
+});
+
 loadState();
 
 async function loadState() {
@@ -60,7 +72,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       persistState();
       updateBlockingRules();
     }
-    sendResponse(extState);
+    sendResponse({ ...extState, invalid: !domain });
   }
 
   if (message.type === 'remove-site') {
@@ -72,6 +84,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // Necessário retornar true quando a resposta é assíncrona (usamos await acima)
   return true;
+});
+
+// ---------- Abas do FocusFlow abertas ----------
+// Cada aba do app abre uma "porta" (chrome.runtime.connect) com a extensão.
+// Quando a aba fecha ou recarrega, a porta cai. Se não sobrar nenhuma aba
+// do app aberta, ninguém mais está com o timer rodando: libera os sites.
+// Sem isso, fechar a aba no meio do foco deixava os sites bloqueados até
+// o usuário abrir o FocusFlow de novo.
+
+const appPorts = new Set();
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'focusflow-app') return;
+  appPorts.add(port);
+
+  port.onDisconnect.addListener(() => {
+    appPorts.delete(port);
+    if (appPorts.size === 0 && extState.isRunning) {
+      extState.isRunning = false;
+      persistState();
+      updateBlockingRules();
+    }
+  });
 });
 
 // ---------- Regras de bloqueio ----------
@@ -114,6 +149,9 @@ async function updateBlockingRules() {
  * Limpa o domínio digitado pelo usuário — aceita colar de várias formas
  * (com protocolo, com www., com caminho, query string, etc.) e sempre
  * retorna algo como "youtube.com", que é o formato que o urlFilter espera.
+ * Se não for um domínio válido, retorna null: um caractere estranho
+ * (espaço, "<", "*"...) gerava uma regra inválida, e aí o Chrome recusava
+ * TODAS as regras e nenhum site era bloqueado.
  */
 function normalizeDomain(raw) {
   if (!raw) return null;
@@ -121,12 +159,20 @@ function normalizeDomain(raw) {
   let value = raw.trim().toLowerCase();
   if (!value) return null;
 
-  value = value.replace(/^[a-z]+:\/\//, '');  // remove "https://", "http://", etc.
-  value = value.replace(/^www\./, '');         // remove "www."
-  value = value.split('/')[0];                 // remove qualquer caminho depois do domínio
-  value = value.split('?')[0];                 // remove query string
-  value = value.split('#')[0];                 // remove fragmento (#âncora)
-  value = value.replace(/\.+$/, '');           // remove ponto sobrando no final
+  if (!/^[a-z][a-z0-9+.-]*:\/\//.test(value)) value = `http://${value}`;
 
-  return value || null;
+  let hostname;
+  try {
+    // O próprio navegador separa o domínio do resto (caminho, porta, ?query, #âncora)
+    // e converte domínios com acento para o formato aceito (ex.: "xn--...")
+    hostname = new URL(value).hostname;
+  } catch {
+    return null;
+  }
+
+  hostname = hostname.replace(/^www\./, '').replace(/\.+$/, '');
+
+  // Só letras, números e hífen, separados por pontos, com pelo menos um ponto
+  const DOMINIO = /^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;
+  return DOMINIO.test(hostname) ? hostname : null;
 }

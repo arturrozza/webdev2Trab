@@ -24,11 +24,14 @@ export function initTasks() {
     const categoria_id = categoriaSelect.value ? Number(categoriaSelect.value) : null;
     const button = form.querySelector('button[type="submit"]');
 
+    const antes = state.tarefas.length;
+
     button.disabled = true; // evita criar a mesma tarefa duas vezes com clique duplo
     await addTask(input.value, prioritySelect.value, categoria_id);
     button.disabled = false;
 
-    input.value = '';
+    // Só limpa o campo se a tarefa foi criada; se a API recusar, o texto fica
+    if (state.tarefas.length > antes) input.value = '';
     input.focus();
   });
 

@@ -31,6 +31,7 @@ async function request(method, url, body) {
 // ---------- Usuário ----------
 export const getMe = () => request('GET', '/auth/me');
 export const logout = () => request('POST', '/auth/logout');
+export const excluirConta = (senha) => request('DELETE', '/usuarios/me', { senha });
 
 // ---------- Tarefas ----------
 export const getTarefas = () => request('GET', '/tarefas');
@@ -45,4 +46,7 @@ export const deleteCategoria = (id) => request('DELETE', `/categorias/${id}`);
 
 // ---------- Sessões do Pomodoro ----------
 export const createSessao = (dados) => request('POST', '/sessoes', dados);
-export const getEstatisticas = () => request('GET', '/sessoes/estatisticas');
+// O servidor agrupa "por dia" no fuso de quem está usando. getTimezoneOffset()
+// dá o contrário do que queremos (180 em Brasília, UTC-3), por isso o sinal.
+export const getEstatisticas = () =>
+  request('GET', `/sessoes/estatisticas?tz=${-new Date().getTimezoneOffset()}`);

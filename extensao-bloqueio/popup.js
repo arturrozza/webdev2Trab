@@ -24,10 +24,19 @@ document.addEventListener('DOMContentLoaded', () => {
     list.innerHTML = '';
     emptyMsg.classList.toggle('visible', state.blockList.length === 0);
 
+    // Monta com textContent (e não innerHTML): o texto nunca vira HTML
     state.blockList.forEach((domain) => {
       const li = document.createElement('li');
       li.className = 'site-item';
-      li.innerHTML = `<span>${domain}</span><button data-domain="${domain}">remover</button>`;
+
+      const nome = document.createElement('span');
+      nome.textContent = domain;
+
+      const botao = document.createElement('button');
+      botao.dataset.domain = domain;
+      botao.textContent = 'remover';
+
+      li.append(nome, botao);
       list.appendChild(li);
     });
   }
@@ -36,13 +45,23 @@ document.addEventListener('DOMContentLoaded', () => {
     chrome.runtime.sendMessage({ type: 'get-state' }, render);
   }
 
+  // Limpa o aviso de "domínio inválido" assim que o usuário volta a digitar
+  input.addEventListener('input', () => input.setCustomValidity(''));
+
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const domain = input.value.trim();
     if (!domain) return;
 
-    chrome.runtime.sendMessage({ type: 'add-site', domain }, render);
-    input.value = '';
+    chrome.runtime.sendMessage({ type: 'add-site', domain }, (state) => {
+      render(state);
+      if (state.invalid) {
+        input.setCustomValidity('Domínio inválido. Ex.: youtube.com');
+        input.reportValidity();
+        return;
+      }
+      input.value = '';
+    });
   });
 
   list.addEventListener('click', (event) => {

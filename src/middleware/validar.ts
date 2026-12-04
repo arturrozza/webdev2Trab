@@ -5,6 +5,14 @@ import type { Context, Next } from "hono"
 // Se estiver ok, guarda o resultado já validado em c.get("body").
 export function validar(schema: Type) {
     return async (c: Context, next: Next) => {
+        // Só aceita JSON de verdade. Um formulário HTML de outro site consegue
+        // enviar text/plain com um JSON dentro, mas não consegue mandar
+        // application/json sem a permissão do servidor (CORS) — então exigir
+        // esse tipo fecha mais uma porta para ataques de CSRF.
+        const tipo = c.req.header("content-type") ?? ""
+        if (!tipo.toLowerCase().startsWith("application/json"))
+            return c.json({ erro: "envie o corpo como application/json" }, 415)
+
         let body: unknown
         try {
             body = await c.req.json()

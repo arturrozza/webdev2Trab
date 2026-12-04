@@ -5,9 +5,24 @@ import type { UsuarioLogado } from "../middleware/auth"
 const usuarioId = (c: Context) => (c.get("usuario") as UsuarioLogado).id
 
 // O banco guarda as datas em UTC (datetime('now')). Para agrupar "por dia"
-// do jeito que o usuário enxerga, convertemos com o modificador 'localtime'
-// (fuso do servidor — como o app roda localmente, é o fuso do usuário).
-const DIA_LOCAL = "date(s.concluida_em, 'localtime')"
+// do jeito que o usuário enxerga, convertemos para o fuso DELE: o navegador
+// manda ?tz=<minutos em relação ao UTC> (ex.: -180 no horário de Brasília)
+// e viramos isso num modificador de data do SQLite, como '-180 minutes'.
+// Sem o parâmetro, usa o fuso do servidor ('localtime').
+// O modificador vai como parâmetro (:fuso), nunca colado no SQL.
+const DIA_LOCAL = "date(s.concluida_em, :fuso)"
+
+// Fusos reais vão de UTC-12 a UTC+14
+const TZ_MIN = -12 * 60
+const TZ_MAX = 14 * 60
+
+function modificadorFuso(tz: string | undefined): string | null {
+    if (tz === undefined) return "localtime"
+    if (!/^[+-]?\d{1,4}$/.test(tz)) return null
+    const minutos = Number(tz)
+    if (minutos < TZ_MIN || minutos > TZ_MAX) return null
+    return `${minutos} minutes`
+}
 
 const SELECT_SESSAO = `
     SELECT s.id, s.modo, s.duracao_seg, s.concluida_em,
@@ -86,13 +101,17 @@ export const deleteOne = (c: Context) => {
 // Resumo para o painel de estatísticas. Só conta sessões de FOCO
 // (pausas não são tempo produtivo).
 export const estatisticas = (c: Context) => {
-    const params = { ":usuario_id": usuarioId(c) }
+    const fuso = modificadorFuso(c.req.query("tz"))
+    if (fuso === null)
+        return c.json({ erro: "tz deve ser o deslocamento do fuso em minutos, ex.: -180" }, 400)
+
+    const params = { ":usuario_id": usuarioId(c), ":fuso": fuso }
 
     const hoje = db.query(`
         SELECT COUNT(*) AS ciclos, COALESCE(SUM(s.duracao_seg), 0) AS segundos
         FROM sessoes_pomodoro s
         WHERE s.usuario_id = :usuario_id AND s.modo = 'focus'
-          AND ${DIA_LOCAL} = date('now', 'localtime')
+          AND ${DIA_LOCAL} = date('now', :fuso)
     `).get(params) as { ciclos: number; segundos: number }
 
     const total = db.query(`
@@ -108,14 +127,14 @@ export const estatisticas = (c: Context) => {
         SELECT ${DIA_LOCAL} AS dia, COUNT(*) AS ciclos, SUM(s.duracao_seg) AS segundos
         FROM sessoes_pomodoro s
         WHERE s.usuario_id = :usuario_id AND s.modo = 'focus'
-          AND ${DIA_LOCAL} >= date('now', 'localtime', '-6 days')
+          AND ${DIA_LOCAL} >= date('now', :fuso, '-6 days')
         GROUP BY dia
     `).all(params) as { dia: string; ciclos: number; segundos: number }[]
 
     const dias = db.query(`
         WITH RECURSIVE d(n) AS (SELECT 6 UNION ALL SELECT n - 1 FROM d WHERE n > 0)
-        SELECT date('now', 'localtime', '-' || n || ' days') AS dia FROM d
-    `).all() as { dia: string }[]
+        SELECT date('now', :fuso, '-' || n || ' days') AS dia FROM d
+    `).all({ ":fuso": fuso }) as { dia: string }[]
 
     const ultimos7Dias = dias.map(({ dia }) =>
         porDiaDB.find((d) => d.dia === dia) ?? { dia, ciclos: 0, segundos: 0 })

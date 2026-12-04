@@ -207,6 +207,11 @@ function tick() {
  * Notifica o usuário e avança automaticamente pro próximo modo.
  */
 function handleModeComplete() {
+  // Para o intervalo que chamou este tick antes de criar o do próximo modo.
+  // Sem isso, cada ciclo concluído deixava um intervalo a mais rodando:
+  // o relógio acelerava (2x, 3x...) e o "Pausar" não conseguia pará-lo.
+  clearInterval(timerState.intervalId);
+
   const finishedMode = timerState.mode;
 
   // Salva o ciclo no banco (sessoes_pomodoro). Não precisa esperar a resposta:
